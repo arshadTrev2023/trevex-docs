@@ -14,8 +14,10 @@ info:
 servers:
   - url: https://api.trevex.io
     description: Production
-  - url: https://staging-api.trevex.io
+    x-fern-server-name: Production
+  - url: https://testapi.trevex.io
     description: Staging
+    x-fern-server-name: Staging
 
 security:
   - ApiKeyAuth: []
