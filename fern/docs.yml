@@ -1,0 +1,82 @@
+# ------------------------------------------------------------------
+# Fern docs configuration for TREVEX KYB
+# ------------------------------------------------------------------
+
+instances:
+  - url: trevex.docs.buildwithfern.com
+    # Once you've added a CNAME record, uncomment:
+    # custom-domain: docs.trevex.io
+
+title: TREVEX KYB
+logo:
+  light: ./assets/logo.png
+  dark: ./assets/logo.png
+  height: 24
+  href: https://trevex.io
+navigation:
+  - section: Get Started
+    contents:
+      - page: Overview
+        path: pages/overview.mdx
+      - page: Authentication
+        path: pages/authentication.mdx
+      - page: Quick Start
+        path: pages/quickstart.mdx
+
+  - section: Concepts
+    contents:
+      - page: KYB Request Lifecycle
+        path: pages/kyb-lifecycle.mdx
+      - page: User Verification
+        path: pages/user-verification.mdx
+      - page: Webhooks
+        path: pages/webhooks.mdx
+      - page: Errors
+        path: pages/errors.mdx
+
+  - api: API Reference
+    api-name: email-claim-api
+    snippets:
+      python: trevex
+      typescript: "@trevex/sdk"
+
+# ---------- Branding ----------
+colors:
+  accent-primary:
+    light: "#C63410"
+    dark: "#FF7A4D"
+  background:
+    light: "#FFFBF5"
+    dark: "#14100C"
+  header-background:
+    light: "#FFFFFF"
+    dark: "#100D0A"
+  border:
+    light: "#EADFCE"
+    dark: "#332821"
+  sidebar-background:
+    light: "#FFF7EC"
+    dark: "#1A1510"
+
+navbar-links:
+  - type: minimal
+    text: Support
+    url: mailto:integrations@trevex.io
+
+footer-links:
+  linkedin: https://www.linkedin.com/company/trevex
+  website: https://trevex.io
+
+# SEO
+metadata:
+  og:title: TREVEX KYB Documentation
+  og:description: Unlock SME Growth with Simplified Trade Credit.
+  og:site_name: TREVEX
+  twitter:card: summary_large_image
+
+# Analytics (uncomment and add IDs when ready)
+# analytics:
+#   ga4:
+#     measurement-id: G-XXXXXXXX
+# integrations:
+#   intercom: xxxxxxxx

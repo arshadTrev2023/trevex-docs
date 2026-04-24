@@ -1,0 +1,79 @@
+---
+title: Authentication
+subtitle: API keys are issued per Project
+slug: authentication
+---
+
+All requests (except [`verify_account`](/api-reference/verification/verify-account))
+require an API key in the `Authorization` header.
+
+<CodeBlock title="Authorization header">
+```http
+Authorization: Api-Key <your_api_key>
+```
+</CodeBlock>
+
+## How to get credentials
+
+API keys are issued **per Project** by the TREVEX team. Contact your account
+manager or email [integrations@trevex.io](mailto:integrations@trevex.io) to
+provision a Project for your integration. You'll receive two separate secrets:
+
+| Secret                    | Used for                                                | Header / Usage                     |
+| ------------------------- | ------------------------------------------------------- | ---------------------------------- |
+| **API key**               | Authenticating your requests to TREVEX                  | `Authorization: Api-Key ...`       |
+| **Webhook signing secret**| Verifying that inbound webhooks genuinely came from TREVEX | HMAC-SHA256 - see [Webhooks](/webhooks) |
+
+Each Project must also have a `webhook_url` configured to receive approval
+notifications.
+
+## Example request
+
+<CodeBlocks>
+<CodeBlock title="cURL">
+```bash
+curl -X GET 'https://api.trevex.io/apis/email/user_lookup/?email=john.doe@example.com' \
+  -H 'Authorization: Api-Key YOUR_API_KEY'
+```
+</CodeBlock>
+
+<CodeBlock title="Python">
+```python
+import requests
+
+resp = requests.get(
+    "https://api.trevex.io/apis/email/user_lookup/",
+    params={"email": "john.doe@example.com"},
+    headers={"Authorization": "Api-Key YOUR_API_KEY"},
+)
+print(resp.json())
+```
+</CodeBlock>
+
+<CodeBlock title="Node.js">
+```javascript
+const res = await fetch(
+  "https://api.trevex.io/apis/email/user_lookup/?email=john.doe@example.com",
+  { headers: { Authorization: "Api-Key YOUR_API_KEY" } }
+);
+const data = await res.json();
+console.log(data);
+```
+</CodeBlock>
+</CodeBlocks>
+
+## Security notes
+
+<Callout intent="warn">
+  Treat API keys and webhook signing secrets as production credentials. Store
+  them in a secret manager, not in source control. Rotate immediately if either
+  is exposed.
+</Callout>
+
+- API keys scope to a single Project. Different environments (staging, prod)
+  should use different keys.
+- Webhook signing secrets are **separate** from API keys. Losing or rotating
+  one doesn't affect the other.
+- If either secret is compromised, notify TREVEX to revoke it.
+- The `verify_account` endpoint is public by design - it is hit by the user's
+  browser from the email verification link.

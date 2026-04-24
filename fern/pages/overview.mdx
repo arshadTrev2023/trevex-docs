@@ -1,0 +1,75 @@
+---
+title: Overview
+subtitle: Submit and manage company KYB requests on behalf of your users
+slug: overview
+---
+
+**TREVEX KYB** lets external partner systems programmatically submit and
+manage company KYB requests on behalf of their users. TREVEX handles the full
+lifecycle:
+
+<Steps>
+  <Step title="Upload">
+    Partner (optionally) uploads a trade license document via `upload_document`.
+  </Step>
+  <Step title="Submit">
+    Partner submits the KYB request via `create_claim`.
+  </Step>
+  <Step title="Verify new users">
+    If the user is new, TREVEX sends a verification email. The KYB request is
+    blocked until the user verifies.
+  </Step>
+  <Step title="Review">
+    A TREVEX admin reviews the KYB request and either approves or rejects it.
+  </Step>
+  <Step title="Notify">
+    On approval, a webhook fires to the partner's configured URL and the company
+    is enrolled in the Partner Program.
+  </Step>
+</Steps>
+
+## Base URL
+
+<CodeBlock title="Production">
+```
+https://api.trevex.io
+```
+</CodeBlock>
+
+<Callout intent="info">
+  Replace with the environment URL provided by your TREVEX account manager for
+  staging or sandbox testing.
+</Callout>
+
+## What's covered in this section
+
+<Cards>
+  <Card
+    title="Authentication"
+    icon="fa-solid fa-key"
+    href="/authentication"
+  >
+    How to authenticate requests with your API key.
+  </Card>
+  <Card
+    title="Quick Start"
+    icon="fa-solid fa-rocket"
+    href="/quickstart"
+  >
+    The shortest path from zero to your first approved KYB request.
+  </Card>
+  <Card
+    title="KYB Request Lifecycle"
+    icon="fa-solid fa-arrow-progress"
+    href="/kyb-lifecycle"
+  >
+    Status values, state transitions, and how to resubmit.
+  </Card>
+  <Card
+    title="Webhooks"
+    icon="fa-solid fa-bolt"
+    href="/webhooks"
+  >
+    Payload schema, delivery guarantees, and retry behaviour.
+  </Card>
+</Cards>

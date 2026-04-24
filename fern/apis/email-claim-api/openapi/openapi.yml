@@ -1,0 +1,1012 @@
+openapi: 3.0.3
+info:
+  title: TREVEX KYB
+  version: "2.0"
+  description: |
+    TREVEX KYB lets external partner systems programmatically submit and
+    manage company KYB requests on behalf of their users. TREVEX handles the
+    full lifecycle from user onboarding through admin review to approval notification.
+  contact:
+    name: TREVEX Integrations
+    email: integrations@trevex.io
+    url: https://trevex.io
+
+servers:
+  - url: https://api.trevex.io
+    description: Production
+  - url: https://staging-api.trevex.io
+    description: Staging
+
+security:
+  - ApiKeyAuth: []
+
+tags:
+  - name: Documents
+    description: Upload trade licenses and other supporting files
+  - name: KYB Requests
+    description: Create, read, update, and resubmit company KYB requests
+  - name: Lookup
+    description: Check users, companies, and reference data before submitting a KYB request
+  - name: Verification
+    description: Public endpoint hit by users from the verification email link
+
+paths:
+  /apis/email/upload_document/:
+    post:
+      tags: [Documents]
+      operationId: uploadDocument
+      summary: Upload a document
+      description: |
+        Upload a file (e.g. trade license) to TREVEX secure storage. Returns a `url`
+        that you pass as `trade_license` in `create_claim`.
+
+        Uses `multipart/form-data`. Allowed file types: PDF, JPEG, PNG, CSV, XLSX.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: File to upload.
+      responses:
+        "200":
+          description: File uploaded successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadDocumentResponse"
+              examples:
+                success:
+                  value:
+                    statusCode: 200
+                    message: File uploaded successfully. Pass this url as trade_license in create_claim.
+                    url: /apis/download/masked-token-string/
+        "400":
+          description: File field missing or unsupported file type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: AWS credentials not configured.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /apis/email/create_claim/:
+    post:
+      tags: [KYB Requests]
+      operationId: createClaim
+      summary: Submit a KYB request
+      description: |
+        Creates a company KYB request on behalf of a user identified by their email.
+
+        - If the user **exists**, the admin request is created and immediately unblocked
+          (`user_verified: true`).
+        - If the user **does not exist**, a draft account is created, a verification email
+          is sent, and the admin request is blocked (`user_verified: false`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateClaimRequest"
+            examples:
+              example:
+                $ref: "#/components/examples/CreateClaimExample"
+      responses:
+        "201":
+          description: KYB request submitted successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateClaimResponse"
+              examples:
+                success:
+                  value:
+                    statusCode: 201
+                    request_id: REQ-ABC123XYZ789
+                    message: KYB request submitted successfully.
+                    user_verified: true
+        "400":
+          description: Validation error or missing required field.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: A non-declined KYB request already exists for this user and company.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateClaimConflictResponse"
+              examples:
+                duplicate:
+                  value:
+                    statusCode: 409
+                    message: A KYB request for this user and company already exists.
+                    request_id: REQ-ABC123XYZ789
+                    status: pending
+
+  /apis/email/user_lookup/:
+    get:
+      tags: [Lookup]
+      operationId: userLookup
+      summary: Check whether a user exists
+      description: |
+        Check whether a user already exists in TREVEX before submitting a KYB request.
+      parameters:
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+          description: Email address to look up.
+      responses:
+        "200":
+          description: Lookup succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserLookupResponse"
+              examples:
+                verified:
+                  summary: User exists and is verified
+                  value:
+                    statusCode: 200
+                    exists: true
+                    user_verified: true
+                    name: John Doe
+                    email: john.doe@example.com
+                pendingVerification:
+                  summary: User exists but email is not yet verified
+                  value:
+                    statusCode: 200
+                    exists: true
+                    user_verified: false
+                    name: John Doe
+                    email: john.doe@example.com
+                notFound:
+                  summary: User does not exist
+                  value:
+                    statusCode: 200
+                    exists: false
+
+  /apis/email/claim_status/:
+    get:
+      tags: [KYB Requests]
+      operationId: claimStatus
+      summary: Get KYB request status
+      description: Returns the current status of a KYB request.
+      parameters:
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+          description: The `request_id` returned by `create_claim`.
+      responses:
+        "200":
+          description: Status retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimStatusResponse"
+        "404":
+          description: KYB request not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /apis/email/claim_detail/:
+    get:
+      tags: [KYB Requests]
+      operationId: claimDetail
+      summary: Get full KYB request detail
+      description: |
+        Returns full details of a KYB request. When the request is approved, the
+        response includes a `verification` object with the audit scope.
+      parameters:
+        - in: query
+          name: request_id
+          required: true
+          schema:
+            type: string
+          description: The `request_id` returned by `create_claim`.
+      responses:
+        "200":
+          description: KYB request detail retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimDetailResponse"
+        "404":
+          description: KYB request not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /apis/email/company_search/:
+    get:
+      tags: [Lookup]
+      operationId: companySearch
+      summary: Search companies
+      description: |
+        Search for existing TREVEX companies by name before submitting a KYB request,
+        to check for duplicates or retrieve a `companyID`. Returns up to 20 results.
+      parameters:
+        - in: query
+          name: q
+          required: true
+          schema:
+            type: string
+          description: Company name search term (case-insensitive, partial match).
+        - in: query
+          name: country_code
+          required: false
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 2
+          description: Optional ISO 3166-1 alpha-2 country code filter.
+      responses:
+        "200":
+          description: Search results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySearchResponse"
+
+  /apis/email/industry_hierarchy/:
+    get:
+      tags: [Lookup]
+      operationId: industryHierarchy
+      summary: List sub-industries
+      description: |
+        Returns all available sub-industry values. Use the returned `value` fields
+        in the `sub_industries` array when submitting a KYB request.
+      responses:
+        "200":
+          description: Hierarchy retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndustryHierarchyResponse"
+
+  /apis/email/update_claim/:
+    patch:
+      tags: [KYB Requests]
+      operationId: updateClaim
+      summary: Update an approved KYB request
+      description: |
+        Update company data after a KYB request has been approved. Only approved
+        requests can be updated. At least one updatable field (besides `request_id`)
+        must be provided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateClaimRequest"
+      responses:
+        "200":
+          description: Company data updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateClaimResponse"
+        "400":
+          description: KYB request is not in approved status, or no updatable fields provided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: KYB request not found, or no company record linked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /apis/email/resubmit_claim/:
+    post:
+      tags: [KYB Requests]
+      operationId: resubmitClaim
+      summary: Resubmit a rejected KYB request
+      description: |
+        Resubmit a rejected KYB request, optionally with corrected or updated fields.
+        Creates a new draft and returns a new `request_id`. Fields not provided
+        are copied from the original draft.
+
+        Only KYB requests with status `rejected` can be resubmitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResubmitClaimRequest"
+      responses:
+        "201":
+          description: KYB request resubmitted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResubmitClaimResponse"
+        "400":
+          description: KYB request is not in rejected status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: KYB request not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /apis/email/verify_account/:
+    get:
+      tags: [Verification]
+      operationId: verifyAccount
+      summary: Verify a new user account
+      description: |
+        **Public endpoint — no authentication required.**
+
+        This is the destination of the verification link emailed to new users. It is
+        called by the user's browser, not by the partner system.
+
+        On success:
+        1. A TREVEX user account is created from the draft
+        2. A set-password email is sent (link valid for 48 hours)
+        3. All KYB requests linked to this draft are unblocked and move to `under_review`
+      security: []
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+          description: Verification hash from the email link.
+        - in: query
+          name: email
+          required: true
+          schema:
+            type: string
+            format: email
+          description: Email address of the user.
+      responses:
+        "200":
+          description: Account verified.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyAccountResponse"
+        "400":
+          description: "`token` or `email` parameter missing."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Token is invalid or has already been used.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: |
+        Pass your API key as `Api-Key <your_api_key>` in the `Authorization` header.
+        API keys are issued per Project by the TREVEX team.
+
+  schemas:
+    # ---------- Shared ----------
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 400
+        message:
+          type: string
+          example: Validation error.
+
+    SubIndustry:
+      type: object
+      properties:
+        label:
+          type: string
+          example: Cloud Computing
+        value:
+          type: string
+          example: si3
+
+    # ---------- Upload ----------
+    UploadDocumentResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        message:
+          type: string
+        url:
+          type: string
+          description: Path to pass as `trade_license` in `create_claim`.
+          example: /apis/download/masked-token-string/
+
+    # ---------- Create Claim ----------
+    CreateClaimRequest:
+      type: object
+      required:
+        - user_email
+        - registered_company_name
+        - country_code
+      properties:
+        # User
+        user_email:
+          type: string
+          format: email
+          description: Email of the person submitting the KYB request.
+        user_name:
+          type: string
+          description: Full name. Used only when creating a new account.
+        user_mobile:
+          type: string
+          description: Mobile number. Used only when creating a new account.
+
+        # Company identification
+        companyID:
+          type: string
+          description: |
+            TREVEX company ID in the format `TRXAE0000042`. Omit or use
+            `"NEW_COMPANY"` for a new unlisted company.
+          example: TRXAE0000042
+        registered_company_name:
+          type: string
+          description: Legal registered name of the company.
+        country_code:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: ISO 3166-1 alpha-2 country code.
+          example: AE
+        license_no:
+          type: string
+        registration_body:
+          type: string
+          description: Issuing authority, e.g. `DED`, `ADCCI`.
+        trade_license:
+          type: string
+          description: URL returned by `upload_document`, or any accessible document URL.
+
+        # Industry
+        industry_sector:
+          type: string
+        industry_industry_group:
+          type: string
+        industry_industry:
+          type: string
+        industry_sub_industry:
+          type: string
+          description: Legacy single sub-industry. Prefer `sub_industries`.
+        sub_industries:
+          type: array
+          description: |
+            Preferred industry classification. Each item is `{label, value}`, or a
+            plain string (in which case a slug ID is auto-generated from the label).
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/SubIndustry"
+              - type: string
+
+        # Authorized signatory
+        auth_sign_name:
+          type: string
+        auth_sign_designation:
+          type: string
+        auth_sign_work_email:
+          type: string
+          format: email
+        auth_sign_work_mobile:
+          type: string
+        auth_sign_nationality:
+          type: string
+          minLength: 2
+          maxLength: 2
+          description: ISO 3166-1 alpha-2 nationality code. Must be exactly 2 characters.
+        auth_sign_authorized_signatory:
+          type: string
+
+        # Address
+        address_address_line_1:
+          type: string
+        address_address_line_2:
+          type: string
+        address_area:
+          type: string
+        address_city:
+          type: string
+        address_state:
+          type: string
+        address_country:
+          type: string
+        address_postal_code:
+          type: string
+        address_telephone:
+          type: string
+        address_email:
+          type: string
+          format: email
+        address_working_hours:
+          type: string
+
+    CreateClaimResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 201
+        request_id:
+          type: string
+          description: Unique KYB request reference. Store this for status polling and webhook matching.
+          example: REQ-ABC123XYZ789
+        message:
+          type: string
+        user_verified:
+          type: boolean
+          description: |
+            `false` if a new account is being created. The KYB request is blocked until
+            email verification.
+
+    CreateClaimConflictResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 409
+        message:
+          type: string
+        request_id:
+          type: string
+        status:
+          type: string
+          example: pending
+
+    # ---------- User Lookup ----------
+    UserLookupResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        exists:
+          type: boolean
+        user_verified:
+          type: boolean
+          description: Only present when `exists` is `true`.
+        name:
+          type: string
+          description: Only present when `exists` is `true`.
+        email:
+          type: string
+          format: email
+          description: Only present when `exists` is `true`.
+
+    # ---------- Claim Status ----------
+    ClaimStatus:
+      type: string
+      enum:
+        - pending_verification
+        - under_review
+        - approved
+        - rejected
+      description: |
+        - `pending_verification` — user has not yet verified their email
+        - `under_review` — user is verified; awaiting admin decision
+        - `approved` — admin approved the KYB request
+        - `rejected` — admin declined the KYB request (can be resubmitted)
+
+    ClaimStatusResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        request_id:
+          type: string
+        status:
+          $ref: "#/components/schemas/ClaimStatus"
+        company_name:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+          description: ISO 8601 timestamp of when the KYB request was submitted.
+
+    # ---------- Claim Detail ----------
+    VerificationScope:
+      type: object
+      properties:
+        company_existence_verified:
+          type: boolean
+        trade_license_submitted:
+          type: boolean
+        authorized_signatory_submitted:
+          type: boolean
+        ownership_confirmed:
+          type: boolean
+
+    Verification:
+      type: object
+      description: Only present when `status` is `approved` and a company record is linked.
+      properties:
+        trevex_company_id:
+          type: string
+          example: TRXAE0000042
+        approved_at:
+          type: string
+          format: date-time
+        verification_scope:
+          $ref: "#/components/schemas/VerificationScope"
+        note:
+          type: string
+
+    ClaimDetailResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        request_id:
+          type: string
+        status:
+          $ref: "#/components/schemas/ClaimStatus"
+        company_name:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+        claim_data:
+          type: object
+          description: Full snapshot of the submitted KYB request payload.
+          additionalProperties: true
+        verification:
+          $ref: "#/components/schemas/Verification"
+
+    # ---------- Company Search ----------
+    CompanySearchResult:
+      type: object
+      properties:
+        trevex_company_id:
+          type: string
+          example: TRXAE0000042
+        registered_company_name:
+          type: string
+        country_code:
+          type: string
+        is_claimed:
+          type: boolean
+        is_verified:
+          type: boolean
+
+    CompanySearchResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        count:
+          type: integer
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompanySearchResult"
+
+    # ---------- Industry Hierarchy ----------
+    IndustryHierarchyResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        sub_industries:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubIndustry"
+
+    # ---------- Update Claim ----------
+    UpdateClaimRequest:
+      type: object
+      required: [request_id]
+      description: At least one updatable field (besides `request_id`) must be provided.
+      properties:
+        request_id:
+          type: string
+          description: The approved KYB request's ID.
+        registered_company_name:
+          type: string
+        trade_license:
+          type: string
+        license_no:
+          type: string
+        registration_body:
+          type: string
+        website:
+          type: string
+          format: uri
+        number_of_employees:
+          type: string
+        twitter:
+          type: string
+          format: uri
+        facebook:
+          type: string
+          format: uri
+        instagram:
+          type: string
+          format: uri
+        linkedin:
+          type: string
+          format: uri
+
+    UpdateClaimResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        message:
+          type: string
+        trevex_company_id:
+          type: string
+        updated_fields:
+          type: array
+          items:
+            type: string
+
+    # ---------- Resubmit Claim ----------
+    ResubmitClaimRequest:
+      type: object
+      required: [request_id]
+      description: |
+        Overrideable fields: `registered_company_name`, `country_code`, `trade_license`,
+        `license_no`, `registration_body`, all `industry_*` fields, all `address_*` fields,
+        all `auth_sign_*` fields, and `sub_industries`.
+      properties:
+        request_id:
+          type: string
+          description: The rejected KYB request's ID.
+        registered_company_name:
+          type: string
+        country_code:
+          type: string
+        trade_license:
+          type: string
+        license_no:
+          type: string
+        registration_body:
+          type: string
+        industry_sector:
+          type: string
+        industry_industry_group:
+          type: string
+        industry_industry:
+          type: string
+        industry_sub_industry:
+          type: string
+        sub_industries:
+          type: array
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/SubIndustry"
+              - type: string
+        address_address_line_1:
+          type: string
+        address_address_line_2:
+          type: string
+        address_area:
+          type: string
+        address_city:
+          type: string
+        address_state:
+          type: string
+        address_country:
+          type: string
+        address_postal_code:
+          type: string
+        address_telephone:
+          type: string
+        address_email:
+          type: string
+        address_working_hours:
+          type: string
+        auth_sign_name:
+          type: string
+        auth_sign_designation:
+          type: string
+        auth_sign_work_email:
+          type: string
+        auth_sign_work_mobile:
+          type: string
+        auth_sign_nationality:
+          type: string
+          minLength: 2
+          maxLength: 2
+        auth_sign_authorized_signatory:
+          type: string
+
+    ResubmitClaimResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 201
+        message:
+          type: string
+        request_id:
+          type: string
+          description: The new KYB request's ID.
+        original_request_id:
+          type: string
+          description: The ID of the rejected KYB request that was resubmitted.
+
+    # ---------- Verify Account ----------
+    VerifyAccountResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        message:
+          type: string
+
+  examples:
+    CreateClaimExample:
+      summary: Complete KYB request with all sections
+      value:
+        user_email: john.doe@example.com
+        user_name: John Doe
+        user_mobile: "+971501234567"
+        companyID: TRXAE0000042
+        registered_company_name: Acme Corporation LLC
+        country_code: AE
+        license_no: DED-123456
+        registration_body: DED
+        trade_license: /apis/download/masked-token-string/
+        industry_sector: Technology
+        industry_industry_group: Software
+        industry_industry: SaaS
+        sub_industries:
+          - label: Cloud Computing
+            value: si3
+          - label: Artificial Intelligence
+            value: si7
+        auth_sign_name: John Doe
+        auth_sign_designation: CEO
+        auth_sign_work_email: john@acmecorp.com
+        auth_sign_work_mobile: "+971501234567"
+        auth_sign_nationality: AE
+        auth_sign_authorized_signatory: John Doe
+        address_address_line_1: 123 Sheikh Zayed Road
+        address_address_line_2: Floor 12
+        address_area: DIFC
+        address_city: Dubai
+        address_state: Dubai
+        address_country: UAE
+        address_postal_code: "00000"
+        address_telephone: "+97142345678"
+        address_email: info@acmecorp.com
+        address_working_hours: Mon-Fri 9am-6pm
+
+# ------------ Webhooks (OpenAPI 3.1 style is not supported by all tools;
+# we describe it under components for Fern to render it as a page) ------------
+webhooks:
+  claimApproved:
+    post:
+      tags: [KYB Requests]
+      summary: KYB request approved
+      description: |
+        Fires when a TREVEX admin approves a KYB request. Sent as a POST with
+        `Content-Type: application/json` and a 10-second timeout. On failure,
+        retried with exponential backoff across 3 attempts at 60s, 300s, and 900s.
+
+        Every request is signed - see [Webhooks](/webhooks#verifying-signatures)
+        for verification details.
+      parameters:
+        - in: header
+          name: X-Trevex-Timestamp
+          required: true
+          schema:
+            type: string
+          description: Unix epoch seconds when the webhook was signed.
+          example: "1745600123"
+        - in: header
+          name: X-Trevex-Signature
+          required: true
+          schema:
+            type: string
+          description: |
+            Hex-encoded HMAC-SHA256 of `"{timestamp}.{raw_body}"` using the
+            Project's webhook signing secret.
+          example: "7c3f2a1b9e4d8c6f5a2b8e1d4c7f3a9b5e8d2c4f6a1b3e9d7c5f8a2b4e6d1c3f"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                  example: claim_approved
+                request_id:
+                  type: string
+                  example: REQ-ABC123XYZ789
+                trevex_company_id:
+                  type: string
+                  example: TRXAE0000042
+                company:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    country_code:
+                      type: string
+                    trade_license_url:
+                      type: string
+                    industry:
+                      type: object
+                      properties:
+                        sector:
+                          type: string
+                        group:
+                          type: string
+                        industry:
+                          type: string
+                        sub_industries:
+                          type: array
+                          items:
+                            type: string
+                    address:
+                      type: object
+                      properties:
+                        line_1:
+                          type: string
+                        city:
+                          type: string
+                        country:
+                          type: string
+                    authorized_signatory:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        designation:
+                          type: string
+                        email:
+                          type: string
+                        mobile:
+                          type: string
+                        nationality:
+                          type: string
+                contact_email:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: Acknowledged by partner.
